@@ -109,10 +109,12 @@ def process_file(path: Path, use_leveler: bool = True, use_loudness: bool = True
                  declick_opts: dict[str, float] | None = None,
                  plugins: list[dict[str, Any]] | None = None,
                  rx_vst3_dirs: rx_plugins.Vst3Dirs = (),
-                 rx_vst3_files: rx_plugins.Vst3Files = ()) -> dict[str, Any]:
+                 rx_vst3_files: rx_plugins.Vst3Files = (),
+                 denoise_multires: bool | None = None) -> dict[str, Any]:
     """``eq_bands``: None = default EQ (low cut matched to the voice, 70-120 Hz, and an
     18 kHz low-pass), [] = no EQ. ``use_deplosive``: run De-plosive and keep it where needed.
-    ``denoise_reduction_db``: None = the chain's Reduction (16 dB).
+    ``denoise_reduction_db``: None = the chain's Reduction (16 dB). ``denoise_multires``: None =
+    as in the chain (on); False renders about 3x faster.
 
     ``progress``: optional callback for a UI (the CLI's ``--progress-file``). It receives
     ``begin`` (stage list), ``stage`` start/done events, ``done`` (loudness before/after) and
@@ -171,7 +173,8 @@ def process_file(path: Path, use_leveler: bool = True, use_loudness: bool = True
     info = sf.info(str(path))
     x, sr = sf.read(str(path), dtype="float64", always_2d=False)
     entry: dict[str, Any] = {"file": str(path), "format": info.format, "subtype": info.subtype,
-                             "sample_rate": sr, "channels": info.channels, "before": measure(x, sr)}
+                             "sample_rate": sr, "channels": info.channels, "duration_s": round(len(x) / sr, 2),
+                             "before": measure(x, sr)}
     y = x
     end_stage("read", t)
     timings: dict[str, float] = {"read_and_measure": round(time.time() - t0, 2)}
@@ -212,7 +215,8 @@ def process_file(path: Path, use_leveler: bool = True, use_loudness: bool = True
     plugins_after("declick")
     if use_denoise:
         stage("denoise", rx_plugins.spectral_denoise, denoise_reduction_db,
-              eq_bands=applied_eq, vst3_dirs=rx_vst3_dirs, vst3_files=rx_vst3_files)
+              eq_bands=applied_eq, vst3_dirs=rx_vst3_dirs, vst3_files=rx_vst3_files,
+              multires=denoise_multires)
     plugins_after("denoise")
     if use_gate:
         stage("gate", gate, **(gate_opts or {}))

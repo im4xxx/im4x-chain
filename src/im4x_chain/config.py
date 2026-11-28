@@ -47,7 +47,9 @@ SCHEMA: dict[str, dict[str, tuple[type, Any]]] = {
                 "frequency_skew": (float, float(_DECLICK["Frequency skew"])),
                 "click_widening": (float, float(_DECLICK["Click widening"]))},
     "denoise": {"reduction_db": (float, float(_RX["spectral_denoise"]["settings"]
-                                              ["Denoiser Canopy Denoiser Suppression Linked"]))},
+                                              ["Denoiser Canopy Denoiser Suppression Linked"])),
+                "multires": (bool, bool(_RX["spectral_denoise"]["settings"]["Denoiser Canopy Denoiser Multires"])),
+                "auto_speed": (bool, False)},
     "gate": {**{k: (type(v), v) for k, v in GATE_DEFAULTS.items()}, "range_db": (float, None)},
     "leveler": {k: (float, v) for k, v in LEVELER_DEFAULTS.items()},
     "compressor": {k: (float, COMP_DEFAULTS[k]) for k in COMP_KEYS},
@@ -68,7 +70,9 @@ NOTES = {
           "# формат полосы: hp:F[:порядок] lp:F[:порядок] peak:F:dB[:Q] lowshelf:F:dB[:Q] highshelf:F:dB[:Q]",
     "deplosive": "плагин RX De-plosive; frequency_limit_hz без значения — 0.8 x нижний тон голоса (60-200 Hz)",
     "declick": "плагин RX Mouth De-click; по умолчанию — значения из Module Chain RX",
-    "denoise": "плагин RX Spectral De-noise; reduction_db по умолчанию — из Module Chain RX",
+    "denoise": "плагин RX Spectral De-noise; reduction_db по умолчанию — из Module Chain RX.\n"
+               "# multires = false — примерно в 3 раза быстрее. auto_speed = true — если De-noise медленнее\n"
+               "# 0.1 с на секунду аудио (файл от минуты), сюда запишется multires = false",
     "gate": "гейт: щелчки и шумы вокруг фраз; keep_breaths — оставлять звук между близкими словами\n"
             "# и хвост после фразы; range_db без значения — глушить полностью",
     "leveler": "Leveler: target LUFS, preserve — % разницы между фразами",
@@ -142,21 +146,26 @@ def load(path: str | os.PathLike | None = None) -> tuple[dict[str, dict[str, Any
 
 def save_rx_paths(path: Path, *, dirs: list[str] | None = None, files: list[str] | None = None) -> None:
     """Update the selected RX folders and files in one atomic write."""
+    save_values(path, "rx", {key: value for key, value in (("vst3_dirs", dirs), ("vst3_files", files))
+                             if value is not None})
+
+
+def save_values(path: Path, section: str, values: dict[str, Any]) -> None:
+    """Set keys of one section in one atomic write, keeping the rest of the file and its comments."""
     import tempfile
 
     import tomlkit
 
-    changes = {key: _check("rx", key, value) for key, value in
-               (("vst3_dirs", dirs), ("vst3_files", files)) if value is not None}
+    changes = {key: _check(section, key, value) for key, value in values.items()}
     path = path.resolve()
     try:
         original = path.read_bytes().decode("utf-8")
     except FileNotFoundError:
         original = ""
     doc = tomlkit.parse(original)
-    rx = doc.setdefault("rx", tomlkit.table())
+    rx = doc.setdefault(section, tomlkit.table())
     if not isinstance(rx, dict):
-        raise ValueError("config: rx must be a section [rx]")
+        raise ValueError(f"config: {section} must be a section [{section}]")
     if all(rx.get(key) == value for key, value in changes.items()):
         return
     for key, value in changes.items():

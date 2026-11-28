@@ -267,7 +267,7 @@ class DenoiseState:
     """Spectral De-noise plugin state: chain settings + own profile + dense curve."""
 
     def __init__(self, noise: Noise, sr: int, reduction_db: float | None = None,
-                 *, plugin_path: Path | None = None) -> None:
+                 *, plugin_path: Path | None = None, multires: bool | None = None) -> None:
         cfg = chain_settings()["spectral_denoise"]
         self.ctx, self.j = _unpack(_default_state(plugin_path or DENOISE_PLUGIN))
         self.el = _elements(self.j)["DenoiserSpectral"]["Value"]
@@ -275,6 +275,8 @@ class DenoiseState:
             self.el[k]["Value"] = v
         if reduction_db is not None:
             self.el["Denoiser Canopy Denoiser Suppression Linked"]["Value"] = float(reduction_db)
+        if multires is not None:                         # off: about 3x faster render
+            self.el["Denoiser Canopy Denoiser Multires"]["Value"] = bool(multires)
         blob = bytearray(base64.b64decode(self.el["Extra Bytes"]["Value"]))
         f = np.frombuffer(blob, "<f4")
         for start, vals in cfg["blob_patches"]:
@@ -315,7 +317,7 @@ def _window_max(s: np.ndarray, fb: np.ndarray, freqs: np.ndarray) -> np.ndarray:
 
 def tune_denoise(noise: Noise, sr: int, reduction_db: float | None = None, rounds: int = 30,
                  target: float = -122.0, eq_bands: list[str] | None = None,
-                 *, plugin_path: Path | None = None) -> tuple[bytes, dict[str, Any]]:
+                 *, plugin_path: Path | None = None, multires: bool | None = None) -> tuple[bytes, dict[str, Any]]:
     """Learn ``noise`` and tune the dense curve until the residual is flat and below -120 dB.
 
     The residual is computed the way RX draws its yellow curve: noise profile minus the
@@ -329,7 +331,7 @@ def tune_denoise(noise: Noise, sr: int, reduction_db: float | None = None, round
     """
     from im4x_chain.residual import FLATNESS_DB, verdict
     plugin_path = plugin_path or _require_exact(DENOISE_PLUGIN)
-    st = DenoiseState(noise, sr, reduction_db, plugin_path=plugin_path)
+    st = DenoiseState(noise, sr, reduction_db, plugin_path=plugin_path, multires=multires)
     base = float(st.el["Denoiser Canopy Denoiser Suppression Linked"]["Value"])
     lowest = -(MAX_REDUCTION_DB - base)              # table value v gives reduction base - v
     fb = np.fft.rfftfreq(2048, 1 / sr)
@@ -489,7 +491,8 @@ def _render(plugin: str | Path, raw: bytes, x: np.ndarray, sr: int, workers: int
 
 def spectral_denoise(x: np.ndarray, sr: int, reduction_db: float | None = None,
                      attempts: int = 3, eq_bands: list[str] | None = None,
-                     *, vst3_dirs: Vst3Dirs = (), vst3_files: Vst3Files = ()) -> tuple[np.ndarray, dict[str, Any]]:
+                     *, vst3_dirs: Vst3Dirs = (), vst3_files: Vst3Files = (),
+                     multires: bool | None = None) -> tuple[np.ndarray, dict[str, Any]]:
     """Learn a noise profile from ``x`` itself, tune the curve, render. Returns (audio, info).
 
     ``eq_bands``: the EQ already applied to ``x``. The plugin gets the profile of ``x`` as it is,
@@ -507,7 +510,8 @@ def spectral_denoise(x: np.ndarray, sr: int, reduction_db: float | None = None,
             tries.append({"error": str(e)})
             break
         plugin_path = plugin_path or _require_exact(DENOISE_PLUGIN, vst3_dirs, vst3_files)
-        raw, rep = tune_denoise(noise, sr, reduction_db, eq_bands=eq_bands, plugin_path=plugin_path)
+        raw, rep = tune_denoise(noise, sr, reduction_db, eq_bands=eq_bands, plugin_path=plugin_path,
+                                multires=multires)
         tries.append({"raw": raw, "noise": used, "noise_seconds": round(len(_flat(noise)) / sr, 2), **rep})
         if rep["passed"]:
             break
