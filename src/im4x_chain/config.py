@@ -48,7 +48,7 @@ SCHEMA: dict[str, dict[str, tuple[type, Any]]] = {
                 "click_widening": (float, float(_DECLICK["Click widening"]))},
     "denoise": {"reduction_db": (float, float(_RX["spectral_denoise"]["settings"]
                                               ["Denoiser Canopy Denoiser Suppression Linked"])),
-                "multires": (bool, bool(_RX["spectral_denoise"]["settings"]["Denoiser Canopy Denoiser Multires"])),
+                "multires": (bool, False),   # on in the RX chain; off: same sound here, De-noise 2x faster
                 "auto_speed": (bool, False)},
     "gate": {**{k: (type(v), v) for k, v in GATE_DEFAULTS.items()}, "range_db": (float, None)},
     "leveler": {k: (float, v) for k, v in LEVELER_DEFAULTS.items()},
@@ -71,8 +71,8 @@ NOTES = {
     "deplosive": "плагин RX De-plosive; frequency_limit_hz без значения — 0.8 x нижний тон голоса (60-200 Hz)",
     "declick": "плагин RX Mouth De-click; по умолчанию — значения из Module Chain RX",
     "denoise": "плагин RX Spectral De-noise; reduction_db по умолчанию — из Module Chain RX.\n"
-               "# multires = false — примерно в 3 раза быстрее. auto_speed = true — если De-noise медленнее\n"
-               "# 0.1 с на секунду аудио (файл от минуты), сюда запишется multires = false",
+               "# multires = true — как в цепочке RX, De-noise примерно вдвое медленнее. С auto_speed = true\n"
+               "# при De-noise медленнее 0.1 с на секунду аудио (файл от минуты) сюда запишется multires = false",
     "gate": "гейт: щелчки и шумы вокруг фраз; keep_breaths — оставлять звук между близкими словами\n"
             "# и хвост после фразы; range_db без значения — глушить полностью",
     "leveler": "Leveler: target LUFS, preserve — % разницы между фразами",

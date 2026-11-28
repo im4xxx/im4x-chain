@@ -85,13 +85,14 @@ def _setup_rx(a: argparse.Namespace) -> int:
     return rx_setup.run(a.config, a.vst3_dir, clear=a.clear, probe=a.probe)
 
 
+MULTIRES = config.SCHEMA["denoise"]["multires"][1]
 DENOISE_SLOW_S_PER_S = 0.1   # Mac M-series ~0.05 s per audio second, i5-11400F ~0.2
 
 
 def _auto_speed(cfg: dict, cfg_file, res: dict, a: argparse.Namespace) -> None:
     """[denoise] auto_speed: after a slow De-noise, write multires = false for the next runs."""
     d = cfg.get("denoise", {})
-    if not d.get("auto_speed") or d.get("multires") is False or cfg_file is None:
+    if not d.get("auto_speed") or d.get("multires", MULTIRES) is False or cfg_file is None:
         return
     slow = [r for r in res["results"] if r["ok"] and r.get("denoise", {}).get("applied")
             and r["duration_s"] >= 60 and r["timings_s"]["denoise"] / r["duration_s"] > DENOISE_SLOW_S_PER_S]
@@ -130,7 +131,7 @@ def _process(a: argparse.Namespace) -> int:
                                    preserve=a.preserve, ess_db=a.ess)},
             loudness_opts={**cfg.get("loudness", {}), **_given(target=a.target, ceiling=a.ceiling)},
             use_comp=st["compressor"], denoise_reduction_db=reduction, use_gate=st["gate"],
-            denoise_multires=cfg.get("denoise", {}).get("multires"),
+            denoise_multires=cfg.get("denoise", {}).get("multires", MULTIRES),
             comp_opts={**cfg.get("compressor", {}),
                        **_given(threshold=a.comp_threshold, ratio=a.comp_ratio, attack=a.comp_attack,
                                 release=a.comp_release, knee=a.comp_knee, makeup=a.comp_makeup)},
