@@ -140,11 +140,6 @@ def load(path: str | os.PathLike | None = None) -> tuple[dict[str, dict[str, Any
     return out, p
 
 
-def save_rx_vst3_dirs(path: Path, dirs: list[str]) -> None:
-    """Update the RX search directories while preserving the rest of the TOML document."""
-    save_rx_paths(path, dirs=dirs)
-
-
 def save_rx_paths(path: Path, *, dirs: list[str] | None = None, files: list[str] | None = None) -> None:
     """Update the selected RX folders and files in one atomic write."""
     import tempfile

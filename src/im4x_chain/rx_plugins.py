@@ -40,7 +40,7 @@ from collections.abc import Iterator, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from functools import lru_cache
 from pathlib import Path
-from typing import Any, Literal, TypedDict
+from typing import Any
 
 import numpy as np
 
@@ -53,7 +53,7 @@ DECLICK_PLUGIN = "RX 12 Mouth De-click.vst3"
 DEPLOSIVE_PLUGIN = "RX 12 De-plosive.vst3"
 BUILTIN_PLUGINS = (DENOISE_PLUGIN, DECLICK_PLUGIN, DEPLOSIVE_PLUGIN)
 Vst3Dirs = Sequence[str | os.PathLike[str]]
-Vst3Files = Sequence[str | os.PathLike[str]]
+Vst3Files = Vst3Dirs
 
 PLOSIVE_CUT_DB = 10.0               # a plosive = the plugin cuts the lows (< 250 Hz) by more than this
 PLOSIVES_PER_HOUR = 20.0            # De-plosive is kept only from this many plosives per hour (>= 3)
@@ -125,14 +125,6 @@ def chain_settings() -> dict[str, Any]:
     return json.loads((Path(__file__).parent / "data" / "rx_chain_plugins.json").read_text())
 
 
-class RxPluginDiagnostic(TypedDict):
-    name: str
-    path: str | None
-    checked_dirs: list[str]
-    status: Literal["not_found", "found", "loaded"]
-    error: str | None
-
-
 def _system_vst3_dirs() -> tuple[Path, ...]:
     if os.name == "nt":
         common = Path(os.environ.get("CommonProgramFiles") or Path(_VST3_DEFAULT).parent)
@@ -152,25 +144,13 @@ def _vst3_entries(root: Path) -> Iterator[Path]:
     """Walk a VST3 root in deterministic order and treat bundles as leaf entries."""
     if root.suffix.lower() == ".vst3":
         return
-    visited = set()
-    for folder, dirs, files in os.walk(root):
+    for folder, dirs, files in os.walk(root):   # does not follow symlinks, so no loops
         parent = Path(folder)
-        try:
-            canonical = parent.resolve()
-        except (OSError, RuntimeError):
-            dirs.clear()
-            continue
-        if canonical in visited:
-            dirs.clear()
-            continue
-        visited.add(canonical)
         bundles = [d for d in dirs if d.lower().endswith(".vst3")]
         dirs[:] = sorted((d for d in dirs if d not in bundles), key=lambda d: (d.casefold(), d))
         for name in sorted(files + bundles, key=lambda n: (n.casefold(), n)):
             if name.lower().endswith(".vst3"):
-                path = parent / name
-                if path.is_file() or path.is_dir():
-                    yield path
+                yield parent / name
 
 
 def _find_exact(name: str, roots: Sequence[Path]) -> tuple[Path | None, list[str]]:
@@ -185,12 +165,6 @@ def _find_exact(name: str, roots: Sequence[Path]) -> tuple[Path | None, list[str
 
 def _missing(name: str, checked: list[str]) -> str:
     return f"RX plugin {name!r} not found (checked: {', '.join(checked)})"
-
-
-def builtin_plugin_candidates(name: str, vst3_dirs: Vst3Dirs = ()) -> list[Path]:
-    """Find all copies of the exact module in search order for interactive selection."""
-    return list(dict.fromkeys(path for root in vst3_search_dirs(vst3_dirs) for path in _vst3_entries(root)
-                              if path.name.casefold() == name.casefold()))
 
 
 def _find_builtin(name: str, roots: Sequence[Path], files: Vst3Files) -> tuple[Path | None, list[str]]:
@@ -214,17 +188,17 @@ def _load(plugin: str | Path):
 
 
 def diagnose_rx_plugins(vst3_dirs: Vst3Dirs = (), *, probe: bool = False,
-                        vst3_files: Vst3Files = ()) -> list[RxPluginDiagnostic]:
+                        vst3_files: Vst3Files = ()) -> list[dict[str, Any]]:
     """Report each built-in RX 12 module and the absolute roots tried up to its match.
 
     With probe=True, load each chosen path once. A load failure keeps status "found"
     and sets error to the exception message.
     """
     roots = vst3_search_dirs(vst3_dirs)
-    results: list[RxPluginDiagnostic] = []
+    results = []
     for filename in BUILTIN_PLUGINS:
         path, checked = _find_builtin(filename, roots, vst3_files)
-        result: RxPluginDiagnostic = {
+        result = {
             "name": Path(filename).stem, "path": str(path) if path else None, "checked_dirs": checked,
             "status": "found" if path else "not_found",
             "error": None if path else _missing(filename, checked),
@@ -649,11 +623,6 @@ def available_plugin_paths(vst3_dirs: Vst3Dirs = ()) -> dict[str, Path]:
     return dict(sorted(found.values()))
 
 
-def available_plugins(vst3_dirs: Vst3Dirs = ()) -> dict[str, str]:
-    """Short names and VST3 filenames of available RX processors."""
-    return {short: path.name for short, path in available_plugin_paths(vst3_dirs).items()}
-
-
 def plugin_path(name: str, vst3_dirs: Vst3Dirs = ()) -> Path:
     """Resolve an extra RX processor by its short name or exact VST3 filename."""
     key = name.casefold()
@@ -669,10 +638,6 @@ def plugin_path(name: str, vst3_dirs: Vst3Dirs = ()) -> Path:
             if found is not None:
                 return found[2]
     raise ValueError(_missing(name, [str(root) for root in roots]))
-
-
-def plugin_file(name: str, vst3_dirs: Vst3Dirs = ()) -> str:
-    return plugin_path(name, vst3_dirs).name
 
 
 def plugin_params(name: str | Path, *, vst3_dirs: Vst3Dirs = ()) -> dict[str, dict[str, tuple[str, Any]]]:

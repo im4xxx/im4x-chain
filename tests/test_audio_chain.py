@@ -480,7 +480,7 @@ def test_config_template_and_dump_with_plugins_parse(tmp_path):
 def test_extra_rx_plugin_runs_at_its_place(tmp_path):
     from im4x_chain import rx_plugins
     from im4x_chain.cli import main
-    if "De-ess" not in rx_plugins.available_plugins():
+    if "De-ess" not in rx_plugins.available_plugin_paths():
         pytest.skip("RX De-ess not installed")
     rng = np.random.default_rng(3)
     x = rng.standard_normal(4 * SR) * 0.05                                 # bright noise: plenty of "ess"

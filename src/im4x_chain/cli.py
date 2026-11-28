@@ -93,7 +93,7 @@ def _process(a: argparse.Namespace) -> int:
     if cfg_file is not None and not a.json:
         print(f"config: {cfg_file}")
     try:
-        pf = open(a.progress_file, "w", encoding="utf-8", buffering=1) if a.progress_file else None
+        pf = open(a.progress_file, "w", encoding="utf-8", newline="\n", buffering=1) if a.progress_file else None
     except OSError as e:
         print(f"cannot write progress file {a.progress_file}: {e}", file=sys.stderr)
         return 1

@@ -130,7 +130,7 @@ def test_plugins_command_and_parameter_lookup_share_extra_plugin_priority(tmp_pa
     assert snap["path"] == chosen
     assert info["plugin"] == chosen.name
     assert rx.plugin_path(rx12.name, dirs) == rx12
-    assert "Monitor" not in rx.available_plugins(dirs)
+    assert "Monitor" not in rx.available_plugin_paths(dirs)
 
 
 @pytest.mark.parametrize(("stage", "filename"), [

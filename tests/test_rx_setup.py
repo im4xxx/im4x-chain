@@ -1,6 +1,6 @@
 import pytest
 
-from im4x_chain import cli, config, rx_plugins as rx, rx_setup
+from im4x_chain import cli, config, rx_plugins as rx
 
 
 @pytest.mark.parametrize("old_rx", [
@@ -25,21 +25,21 @@ def test_save_changes_only_rx_dirs(tmp_path, old_rx):
     old, _ = config.load(cfg)
 
     dirs = [str(tmp_path / "Плагины RX"), str(tmp_path / "More VST3")]
-    config.save_rx_vst3_dirs(cfg, dirs)
+    config.save_rx_paths(cfg, dirs=dirs)
     new, _ = config.load(cfg)
     assert new == (old | {"rx": {"vst3_dirs": dirs}})
     saved = cfg.read_bytes().decode("utf-8")
     assert other_settings in saved
     if "keep this comment" in old_rx:
         assert "# keep this comment" in saved
-    config.save_rx_vst3_dirs(cfg, dirs)
+    config.save_rx_paths(cfg, dirs=dirs)
     assert cfg.read_bytes().decode("utf-8") == saved
 
 
 def test_save_creates_a_config_with_only_rx_settings(tmp_path):
     cfg = tmp_path / "im4x-chain" / "config.toml"
     assert not cfg.exists()
-    config.save_rx_vst3_dirs(cfg, [])
+    config.save_rx_paths(cfg, dirs=[])
     assert config.load(cfg)[0] == {"rx": {"vst3_dirs": []}}
 
 
@@ -58,15 +58,13 @@ def test_setup_rx_saves_two_folders_and_reads_them_on_next_run(tmp_path, monkeyp
 
     monkeypatch.setattr("sys.stdin.isatty", lambda: True)
     monkeypatch.chdir(tmp_path)
-    monkeypatch.setattr(rx_setup, "_drive_roots", lambda: [tmp_path])
-    replies = iter(["x", "2", "d", "1", "2", "0", "2", "1", "0", ""])
+    replies = iter(["no such folder", f'"{first}"', str(second), str(first), ""])
     monkeypatch.setattr("builtins.input", lambda _prompt: next(replies))
     cmd = ["setup-rx", "--config", str(cfg)]
     assert cli.main(cmd) == 0
     result = capsys.readouterr()
-    assert "Введите номер пункта меню" in result.err
+    assert "Путь не найден" in result.err
     assert "RX 12 Spectral De-noise: Не найден" in result.out
-    assert "В этой папке: RX 12 Mouth De-click" in result.out
     assert str(first / rx.DECLICK_PLUGIN) in result.out
     assert str(second / rx.DEPLOSIVE_PLUGIN) in result.out
     assert config.load(cfg)[0] == {
@@ -81,12 +79,12 @@ def test_setup_rx_saves_two_folders_and_reads_them_on_next_run(tmp_path, monkeyp
     assert cfg.read_bytes() == saved
     assert str(first) in capsys.readouterr().out
 
-    replies = iter(["4", "1", "q"])
+    replies = iter(["c", "q"])
     monkeypatch.setattr("builtins.input", lambda _prompt: next(replies))
     assert cli.main(cmd) == 0
     assert cfg.read_bytes() == saved
 
-    replies = iter(["4", "1", ""])
+    replies = iter(["c", str(second), ""])
     assert cli.main(cmd) == 0
     assert config.load(cfg)[0]["rx"]["vst3_dirs"] == [str(second)]
 
@@ -132,11 +130,11 @@ def test_setup_rx_picks_exact_plugin_and_uses_it_in_preflight(tmp_path, monkeypa
     cfg = tmp_path / "config.toml"
     cfg.write_text("[stages]\ndeclick = false\ndenoise = false\n", encoding="utf-8")
 
-    replies = iter(["1", "1", "2", ""])
+    replies = iter([str(chosen), ""])
     monkeypatch.setattr("builtins.input", lambda _prompt: next(replies))
     setup = ["setup-rx", "--config", str(cfg)]
     assert cli.main(setup) == 0
-    assert f"Выбран файл: {chosen}" in capsys.readouterr().out
+    assert "(ручной выбор)" in capsys.readouterr().out
     assert config.load(cfg)[0]["rx"] == {"vst3_files": [str(chosen)]}
 
     loaded = []
@@ -150,7 +148,7 @@ def test_setup_rx_picks_exact_plugin_and_uses_it_in_preflight(tmp_path, monkeypa
     assert str(chosen) in capsys.readouterr().err
     assert loaded == [chosen]
 
-    replies = iter(["1", "1", "0", ""])
+    replies = iter(["c", ""])
     assert cli.main(setup) == 0
     assert config.load(cfg)[0]["rx"]["vst3_files"] == []
     assert cli.main(check) == 0

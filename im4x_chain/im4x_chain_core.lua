@@ -27,7 +27,7 @@ local STAGES = {
   compressor = { "Компрессор", 3 }, loudness = { "Loudness", 5 },
   write = { "Запись", 5 }, measure = { "Замер", 4 },
 }
-local SECONDS_PER_AUDIO_SECOND = 0.02   -- ~25 s for 24 min of audio on an M-series Mac
+local SECONDS_PER_AUDIO_SECOND = IS_WIN and 0.2 or 0.02  -- M-series Mac: ~25 s per 24 min; i5-11400F: ~28 s per 2 min
 local STARTUP_SECONDS = 4               -- Python and plugin start-up
 
 ---------------------------------------------------------------------------- helpers
@@ -356,6 +356,7 @@ local function poll_progress(job)
   while true do
     local line = f:read("l")
     if not line then break end
+    line = line:gsub("\r$", "")                         -- older CLIs wrote CRLF on Windows
     if line:sub(-1) ~= "}" then break end               -- a half-written line: next time
     job.offset = f:seek()
     local ev = json_field(line, "event")
